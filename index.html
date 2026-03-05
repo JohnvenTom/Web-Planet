@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>粒子土星 - 交互体验</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Microsoft YaHei', 'Segoe UI', sans-serif;
+            color: white;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+            background: radial-gradient(circle at center, #050505 0%, #0b0b10 100%);
+        }
+
+        #settings-panel {
+            position: fixed;
+            top: 30px;
+            left: 30px;
+            z-index: 10;
+            pointer-events: auto;
+        }
+
+        .glass-panel {
+            background: rgba(5, 5, 5, 0.8);
+            backdrop-filter: blur(12px);
+            padding: 24px;
+            border-radius: 4px;
+            border-left: 2px solid #c5a059;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.9);
+            min-width: 280px;
+        }
+
+        .settings-header {
+            font-weight: 200;
+            font-size: 1.4rem;
+            margin: 0 0 15px 0;
+            color: #e0cda7;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .setting-group {
+            margin-bottom: 15px;
+        }
+
+        .setting-label {
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.6);
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            font-family: monospace;
+        }
+
+        .setting-value {
+            color: #c5a059;
+            font-weight: bold;
+        }
+
+        .setting-slider {
+            width: 100%;
+            height: 4px;
+            -webkit-appearance: none;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 2px;
+            outline: none;
+        }
+
+        .setting-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            background: #c5a059;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .setting-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            box-shadow: 0 0 10px rgba(197, 160, 89, 0.5);
+        }
+
+        #toggle-settings {
+            background: rgba(197, 160, 89, 0.15);
+            border: 1px solid rgba(197, 160, 89, 0.3);
+            color: #c5a059;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            transition: all 0.3s ease;
+            letter-spacing: 1px;
+        }
+
+        #toggle-settings:hover {
+            background: rgba(197, 160, 89, 0.25);
+        }
+
+        .instructions {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 0.75rem;
+            color: rgba(255, 255, 255, 0.5);
+            line-height: 1.8;
+            font-family: monospace;
+        }
+
+        .instructions-title {
+            color: rgba(255, 255, 255, 0.7);
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        #controls {
+            position: absolute;
+            bottom: 40px;
+            right: 40px;
+            z-index: 10;
+            pointer-events: auto;
+        }
+
+        button {
+            background: transparent;
+            border: 1px solid rgba(197, 160, 89, 0.3);
+            color: #c5a059;
+            padding: 12px 30px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.4s ease;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-left: 10px;
+        }
+
+        button:hover {
+            background: rgba(197, 160, 89, 0.1);
+            border-color: #c5a059;
+            box-shadow: 0 0 15px rgba(197, 160, 89, 0.2);
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 20;
+            text-align: center;
+            color: #444;
+            font-size: 0.8rem;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+
+        #fps-counter {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            color: rgba(197, 160, 89, 0.4);
+            font-family: monospace;
+            font-size: 10px;
+            z-index: 5;
+        }
+
+        .input_video { display: none; }
+
+        #video {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            width: 160px;
+            height: 120px;
+            border-radius: 4px;
+            border: 1px solid rgba(197, 160, 89, 0.2);
+            z-index: 10;
+            transform: scaleX(-1);
+            opacity: 0.7;
+        }
+
+        #status-panel {
+            position: fixed;
+            top: 30px;
+            right: 30px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .status-glass {
+            background: rgba(5, 5, 5, 0.7);
+            backdrop-filter: blur(12px);
+            padding: 20px;
+            border-radius: 4px;
+            border-left: 2px solid #c5a059;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.9);
+            max-width: 260px;
+        }
+
+        .status-title {
+            font-weight: 200;
+            font-size: 1.5rem;
+            margin: 0 0 10px 0;
+            color: #e0cda7;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+        }
+
+        .status-text {
+            font-size: 0.8rem;
+            color: #888;
+            line-height: 1.6;
+            font-family: monospace;
+        }
+
+        .highlight {
+            color: #c5a059;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <video class="input_video" id="video"></video>
+
+    <div id="fps-counter">粒子系统: 极致模式 | 环境: 太阳系模拟</div>
+
+    <div id="loading">
+        正在构建百万粒子与行星数据...
+    </div>
+
+    <div id="settings-panel">
+        <div class="glass-panel">
+            <div class="settings-header">
+                <span>⚙️ 设置</span>
+                <button id="toggle-settings">收起</button>
+            </div>
+
+            <div class="setting-group">
+                <div class="setting-label">
+                    <span>手势缩放灵敏度</span>
+                    <span class="setting-value" id="scale-sensitivity-value">1.0</span>
+                </div>
+                <input type="range" class="setting-slider" id="scale-sensitivity" min="0.1" max="3.0" step="0.1" value="1.0">
+            </div>
+
+            <div class="setting-group">
+                <div class="setting-label">
+                    <span>手势旋转灵敏度</span>
+                    <span class="setting-value" id="rotate-sensitivity-value">1.0</span>
+                </div>
+                <input type="range" class="setting-slider" id="rotate-sensitivity" min="0.1" max="3.0" step="0.1" value="1.0">
+            </div>
+
+            <div class="setting-group">
+                <div class="setting-label">
+                    <span>鼠标旋转灵敏度</span>
+                    <span class="setting-value" id="mouse-sensitivity-value">1.0</span>
+                </div>
+                <input type="range" class="setting-slider" id="mouse-sensitivity" min="0.1" max="3.0" step="0.1" value="1.0">
+            </div>
+
+            <div class="setting-group">
+                <div class="setting-label">
+                    <span>鼠标滚轮灵敏度</span>
+                    <span class="setting-value" id="wheel-sensitivity-value">1.0</span>
+                </div>
+                <input type="range" class="setting-slider" id="wheel-sensitivity" min="0.1" max="3.0" step="0.1" value="1.0">
+            </div>
+
+            <div class="instructions">
+                <div class="instructions-title">📖 操作说明</div>
+                <div>🖱️ 左键拖动：旋转视角</div>
+                <div>🖱️ 滚轮：缩放视角</div>
+                <div>✋ 手掌张合：缩放粒子</div>
+                <div>✋ 手掌移动：旋转土星</div>
+                <div>🎯 粒子越大，亮度越高</div>
+                <div>💥 缩放超过2倍，粒子开始混沌运动</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="status-panel">
+        <div class="status-glass">
+            <div class="status-title">土星</div>
+            <div class="status-text">
+                系统状态: <span id="status-indicator" class="highlight">待机</span>
+                <br><br>
+                > 开普勒轨道: 运行中<br>
+                > 粒子总数: 120万+<br>
+                > 背景环境: 行星已加载
+            </div>
+        </div>
+    </div>
+
+    <div id="controls">
+        <button onclick="toggleFullScreen()">全屏沉浸体验</button>
+        <button onclick="resetView()">重置视图</button>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script type="x-shader/x-vertex" id="vertexshader">
+        attribute float size;
+        attribute vec3 customColor;
+        attribute float opacityAttr;
+        attribute float orbitSpeed;
+        attribute float isRing;
+        attribute float aRandomId;
+        
+        varying vec3 vColor;
+        varying float vDist;
+        varying float vOpacity;
+        varying float vScaleFactor;
+        varying float vIsRing;
+        
+        uniform float uTime;
+        uniform float uScale;
+        uniform float uRotationX;
+        
+        mat2 rotate2d(float _angle){
+            return mat2(cos(_angle),-sin(_angle),
+                        sin(_angle),cos(_angle));
+        }
+
+        float hash(float n) { return fract(sin(n) * 43758.5453123); }
+
+        void main() {
+            float normScaleLOD = clamp((uScale - 0.15) / 2.35, 0.0, 1.0);
+            float visibilityThreshold = 0.9 + pow(normScaleLOD, 1.2) * 0.1; 
+
+            if (aRandomId > visibilityThreshold) {
+                gl_Position = vec4(0.0);
+                gl_PointSize = 0.0;
+                return;
+            }
+
+            vec3 pos = position;
+
+            if (isRing > 0.5) {
+                float angleOffset = uTime * orbitSpeed * 0.2;
+                vec2 rotatedXZ = rotate2d(angleOffset) * pos.xz;
+                pos.x = rotatedXZ.x;
+                pos.z = rotatedXZ.y;
+            } else {
+                float bodyAngle = uTime * 0.03;
+                vec2 rotatedXZ = rotate2d(bodyAngle) * pos.xz;
+                pos.x = rotatedXZ.x;
+                pos.z = rotatedXZ.y;
+            }
+
+            float cx = cos(uRotationX);
+            float sx = sin(uRotationX);
+            float ry = pos.y * cx - pos.z * sx;
+            float rz = pos.y * sx + pos.z * cx;
+            pos.y = ry;
+            pos.z = rz;
+
+            vec4 mvPosition = modelViewMatrix * vec4(pos * uScale, 1.0);
+            float dist = -mvPosition.z;
+            vDist = dist;
+
+            float chaosThreshold = 25.0; 
+            if (dist < chaosThreshold && dist > 0.1) {
+                float chaosIntensity = 1.0 - (dist / chaosThreshold);
+                chaosIntensity = pow(chaosIntensity, 3.0);
+
+                float highFreqTime = uTime * 40.0; 
+                float noiseX = sin(highFreqTime + pos.x * 10.0) * hash(pos.y);
+                float noiseY = cos(highFreqTime + pos.y * 10.0) * hash(pos.x);
+                float noiseZ = sin(highFreqTime * 0.5) * hash(pos.z);
+                
+                vec3 noiseVec = vec3(noiseX, noiseY, noiseZ) * chaosIntensity * 3.0;
+                mvPosition.xyz += noiseVec;
+            }
+            
+            gl_Position = projectionMatrix * mvPosition;
+            
+            float pointSize = size * (350.0 / dist); 
+            pointSize *= 0.55; 
+
+            if (isRing < 0.5 && dist < 50.0) {
+                 pointSize *= 0.8; 
+            }
+
+            gl_PointSize = clamp(pointSize, 0.0, 300.0);
+
+            vColor = customColor;
+            vOpacity = opacityAttr;
+            vScaleFactor = uScale;
+            vIsRing = isRing;
+        }
+    </script>
+
+    <script type="x-shader/x-fragment" id="fragmentshader">
+        varying vec3 vColor;
+        varying float vDist;
+        varying float vOpacity;
+        varying float vScaleFactor;
+        varying float vIsRing;
+        
+        void main() {
+            vec2 cxy = 2.0 * gl_PointCoord - 1.0;
+            float r = dot(cxy, cxy);
+            if (r > 1.0) discard;
+            
+            float glow = smoothstep(1.0, 0.4, r); 
+            
+            float t = clamp((vScaleFactor - 0.15) / 2.35, 0.0, 1.0);
+
+            vec3 deepGold = vec3(0.35, 0.22, 0.05); 
+            float colorMix = smoothstep(0.1, 0.9, t);
+            vec3 baseColor = mix(deepGold, vColor, colorMix);
+
+            float brightness = 0.2 + 1.0 * t; 
+
+            float densityAlpha = 0.25 + 0.45 * smoothstep(0.0, 0.5, t);
+
+            vec3 finalColor = baseColor * brightness;
+            
+            if (vDist < 40.0) {
+                float closeMix = 1.0 - (vDist / 40.0);
+                
+                if (vIsRing < 0.5) {
+                    vec3 deepTexture = pow(vColor, vec3(1.4)) * 1.5; 
+                    finalColor = mix(finalColor, deepTexture, closeMix * 0.8);
+                } else {
+                    finalColor += vec3(0.15, 0.12, 0.1) * closeMix;
+                }
+            }
+
+            float depthAlpha = 1.0;
+            if (vDist < 10.0) depthAlpha = smoothstep(0.0, 10.0, vDist);
+
+            float alpha = glow * vOpacity * densityAlpha * depthAlpha;
+            
+            gl_FragColor = vec4(finalColor, alpha);
+        }
+    </script>
+
+    <script type="x-shader/x-vertex" id="starVertexShader">
+        attribute float size;
+        attribute vec3 customColor;
+        varying vec3 vColor;
+        uniform float uTime;
+
+        void main() {
+            vColor = customColor;
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            float dist = -mvPosition.z;
+            gl_PointSize = size * (1000.0 / dist); 
+            gl_PointSize = clamp(gl_PointSize, 1.0, 8.0);
+            gl_Position = projectionMatrix * mvPosition;
+        }
+    </script>
+
+    <script type="x-shader/x-fragment" id="starFragmentShader">
+        varying vec3 vColor;
+        uniform float uTime;
+        float random(vec2 st) { return fract(sin(dot(st.xy, vec2(12.9898,78.233))) * 43758.5453123); }
+        void main() {
+            vec2 cxy = 2.0 * gl_PointCoord - 1.0;
+            float r = dot(cxy, cxy);
+            if (r > 1.0) discard;
+            
+            float noise = random(gl_FragCoord.xy);
+            float twinkle = 0.7 + 0.3 * sin(uTime * 2.0 + noise * 10.0);
+            
+            float glow = 1.0 - r;
+            glow = pow(glow, 1.5);
+            
+            gl_FragColor = vec4(vColor * twinkle, glow * 0.8);
+        }
+    </script>
+
+    <script type="x-shader/x-vertex" id="planetVertexShader">
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vViewPosition;
+        void main() {
+            vUv = uv;
+            vNormal = normalize(normalMatrix * normal);
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            vViewPosition = -mvPosition.xyz;
+            gl_Position = projectionMatrix * mvPosition;
+        }
+    </script>
+
+    <script type="x-shader/x-fragment" id="planetFragmentShader">
+        uniform vec3 color1;
+        uniform vec3 color2;
+        uniform float noiseScale;
+        uniform vec3 lightDir;
+        uniform float atmosphere;
+        
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vViewPosition;
+
+        float random(vec2 st) { return fract(sin(dot(st.xy, vec2(12.9898,78.233))) * 43758.5453123); }
+        float noise(vec2 st) {
+            vec2 i = floor(st);
+            vec2 f = fract(st);
+            float a = random(i);
+            float b = random(i + vec2(1.0, 0.0));
+            float c = random(i + vec2(0.0, 1.0));
+            float d = random(i + vec2(1.0, 1.0));
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(a, b, u.x) + (c - a)* u.y * (1.0 - u.x) + (d - b) * u.x * u.y;
+        }
+        
+        float fbm(vec2 st) {
+            float value = 0.0;
+            float amplitude = 0.5;
+            for (int i = 0; i < 5; i++) {
+                value += amplitude * noise(st);
+                st *= 2.0;
+                amplitude *= 0.5;
+            }
+            return value;
+        }
+
+        void main() {
+            float n = fbm(vUv * noiseScale);
+            vec3 albedo = mix(color1, color2, n);
+            
+            vec3 normal = normalize(vNormal);
+            vec3 light = normalize(lightDir);
+            float diff = max(dot(normal, light), 0.05);
+            
+            vec3 viewDir = normalize(vViewPosition);
+            float fresnel = pow(1.0 - dot(viewDir, normal), 3.0);
+            
+            vec3 finalColor = albedo * diff + atmosphere * vec3(0.5, 0.6, 1.0) * fresnel;
+            
+            gl_FragColor = vec4(finalColor, 1.0);
+        }
+    </script>
+
+    <script src="app.js"></script>
+</body>
+</html>
